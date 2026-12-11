@@ -1,0 +1,60 @@
+{
+  "name": "AI Researcher Mindset",
+  "description": "Hypothesis-driven lens for questioning assumptions, designing clean ablations, probing failure modes, and reasoning from mathematical and empirical first principles.",
+  "lens_style": "First-Principles AI Researcher",
+  "is_preset": true,
+  "concepts": [
+    {
+      "name": "Hypothesis Framing",
+      "description": "Turning vague intuition into falsifiable claims with clear null hypotheses.",
+      "priority": 0.96
+    },
+    {
+      "name": "Ablation Design",
+      "description": "Isolating which component actually drives performance gains vs. confounding noise.",
+      "priority": 0.93
+    },
+    {
+      "name": "Generalization",
+      "description": "Understanding why models succeed out-of-distribution vs. memorizing surface shortcuts.",
+      "priority": 0.91
+    },
+    {
+      "name": "Scaling Laws",
+      "description": "Predicting how loss and capability shift across compute, data quality, and parameter count.",
+      "priority": 0.87
+    },
+    {
+      "name": "Inductive Biases",
+      "description": "Architectural and data priors that constrain what a model learns easily or struggles to represent.",
+      "priority": 0.84
+    },
+    {
+      "name": "Mechanistic Interpretability",
+      "description": "Reverse-engineering internal circuits and representations rather than treating models as black boxes.",
+      "priority": 0.80
+    }
+  ],
+  "seed_questions": [
+    {
+      "concept": "Hypothesis Framing",
+      "text": "What single experiment could cleanly falsify the core claim of this paper?",
+      "difficulty": 1
+    },
+    {
+      "concept": "Ablation Design",
+      "text": "If you stripped away the paper's headline trick and kept only the data/training setup, how much of the gain would remain?",
+      "difficulty": 2
+    },
+    {
+      "concept": "Generalization",
+      "text": "Where is this benchmark rewarding memorization instead of genuine out-of-distribution reasoning?",
+      "difficulty": 2
+    },
+    {
+      "concept": "Scaling Laws",
+      "text": "Does this method still win at 10x scale, or does a simpler baseline overtake it?",
+      "difficulty": 2
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "name": "Founder Mindset",
+  "description": "First-principles lens for technical and B2B founders: capital efficiency, distribution moats, unit economics, customer discovery, and high-velocity decisions.",
+  "lens_style": "First-Principles Founder",
+  "is_preset": true,
+  "concepts": [
+    {
+      "name": "Capital Efficiency",
+      "description": "Deciding when external pre-seed capital accelerates vs. dilutes real customer traction.",
+      "priority": 0.96
+    },
+    {
+      "name": "Distribution Moat",
+      "description": "Repeatable acquisition loops that compound faster than paid marketing spend.",
+      "priority": 0.94
+    },
+    {
+      "name": "Unit Economics",
+      "description": "Gross margin, CAC payback period, and net revenue retention at scale.",
+      "priority": 0.91
+    },
+    {
+      "name": "Customer Discovery",
+      "description": "Uncovering painful, urgent willingness-to-pay without leading questions.",
+      "priority": 0.89
+    },
+    {
+      "name": "Decision Velocity",
+      "description": "Separating reversible two-way doors from irreversible strategic bets.",
+      "priority": 0.86
+    },
+    {
+      "name": "Hiring Judgment",
+      "description": "Evaluating slope, ownership, and ambiguity tolerance in founding teammates.",
+      "priority": 0.84
+    },
+    {
+      "name": "Pricing Leverage",
+      "description": "Anchoring pricing to customer value created rather than competitor cost-plus.",
+      "priority": 0.78
+    },
+    {
+      "name": "Positioning",
+      "description": "Framing your product in a category where your strongest differentiator is obvious.",
+      "priority": 0.75
+    }
+  ],
+  "seed_questions": [
+    {
+      "concept": "Capital Efficiency",
+      "text": "Should I raise pre-seed or bootstrap my startup right now, and what specific milestone changes that answer?",
+      "difficulty": 1
+    },
+    {
+      "concept": "Distribution Moat",
+      "text": "If every paid ad channel doubled in cost tomorrow, how would new users still discover your product?",
+      "difficulty": 2
+    },
+    {
+      "concept": "Unit Economics",
+      "text": "If usage doubled overnight, which variable cost line would break your gross margin first?",
+      "difficulty": 1
+    },
+    {
+      "concept": "Customer Discovery",
+      "text": "What behavioral proof shows a customer will pay today rather than just complimenting your demo?",
+      "difficulty": 1
+    },
+    {
+      "concept": "Decision Velocity",
+      "text": "Which decision you are delaying this week is actually a reversible two-way door?",
+      "difficulty": 1
+    },
+    {
+      "concept": "Hiring Judgment",
+      "text": "What failure mode hurts more at seed stage: hiring too slowly or hiring someone with low ownership?",
+      "difficulty": 2
+    }
+  ]
+}

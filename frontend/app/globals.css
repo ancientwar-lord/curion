@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+:root {
+  --bg-paper: #fdfbf7;
+  --ink-primary: #181715;
+  --ink-secondary: #5c564e;
+  --ink-muted: #8c8479;
+  --border-hairline: #e9e2d7;
+  --amber-accent: #f3ae4b;
+  --amber-accent-hover: #e89d35;
+  --amber-soft: #fef3df;
+  --amber-ink: #b86b11;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--bg-paper);
+  color: var(--ink-primary);
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+.curion-ambient-bg {
+  background-color: #fdfbf7;
+  background-image:
+    radial-gradient(ellipse 48% 58% at 4% 48%, rgba(248, 198, 122, 0.44) 0%, rgba(251, 217, 165, 0.16) 52%, transparent 78%),
+    radial-gradient(ellipse 40% 42% at 96% 92%, rgba(248, 196, 118, 0.42) 0%, rgba(251, 219, 171, 0.14) 55%, transparent 80%);
+}
+
+.writing-vertical {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}

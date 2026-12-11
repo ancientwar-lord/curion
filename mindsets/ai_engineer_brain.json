@@ -1,0 +1,50 @@
+{
+  "name": "AI Engineer Mindset",
+  "description": "Systems-level lens for AI builders: GraphRAG architectures, deterministic structured outputs, eval harnesses, latency budgets, and context compression.",
+  "lens_style": "Systems AI Engineer",
+  "is_preset": true,
+  "concepts": [
+    {
+      "name": "GraphRAG",
+      "description": "Combining structured graph traversals with semantic recall for grounded agent context.",
+      "priority": 0.96
+    },
+    {
+      "name": "Eval Harnesses",
+      "description": "Automated regression checks measuring faithfulness, latency, and schema accuracy.",
+      "priority": 0.92
+    },
+    {
+      "name": "Structured Outputs",
+      "description": "Enforcing strict JSON schemas and Pydantic validation between LLMs and databases.",
+      "priority": 0.88
+    },
+    {
+      "name": "Latency Budgets",
+      "description": "Designing single-hop pipelines and model routing so interactive UX stays under 2 seconds.",
+      "priority": 0.85
+    },
+    {
+      "name": "Context Compression",
+      "description": "Selecting high-signal subgraphs instead of stuffing raw documents into prompts.",
+      "priority": 0.81
+    }
+  ],
+  "seed_questions": [
+    {
+      "concept": "GraphRAG",
+      "text": "Where does flat vector similarity fail that an explicit multi-hop graph traversal solves cleanly?",
+      "difficulty": 2
+    },
+    {
+      "concept": "Eval Harnesses",
+      "text": "What is the smallest golden test set that would catch a silent prompt regression before demo day?",
+      "difficulty": 1
+    },
+    {
+      "concept": "Latency Budgets",
+      "text": "Which LLM call in your pipeline can be replaced by a deterministic graph query to cut latency in half?",
+      "difficulty": 2
+    }
+  ]
+}
