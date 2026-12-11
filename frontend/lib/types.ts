@@ -1,5 +1,5 @@
 export type PageMode = "home" | "studio";
-export type StudioSection = "studio" | "graph";
+export type StudioSection = "advisor" | "studio" | "graph";
 
 export interface Mindset {
   name: string;
