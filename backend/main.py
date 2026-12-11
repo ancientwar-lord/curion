@@ -9,7 +9,7 @@ import relate
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from config import load_settings
+from config import get_cors_origins, load_settings
 from exceptions import register_exception_handlers
 from logger import get_logger, request_id_var, setup_logging
 from relate_client import close_relate_store, get_relate_store
@@ -62,13 +62,7 @@ app = FastAPI(
 )
 register_exception_handlers(app)
 
-allowed_origins = [
-    origin.strip()
-    for origin in os.getenv(
-        "CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
-    ).split(",")
-    if origin.strip()
-]
+allowed_origins = get_cors_origins()
 
 
 

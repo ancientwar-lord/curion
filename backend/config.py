@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     mindsets_dir: Path = Field(default=ROOT_DIR / "mindsets")
     logs_dir: Path = Field(default=BACKEND_DIR / "logs")
 
+    frontend_url: str = "http://localhost:3000"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     log_format: Literal["text", "json"] = "json" if IS_RENDER else "text"
@@ -46,9 +47,19 @@ class Settings(BaseSettings):
             raise ValueError("OPENAI_API_KEY is missing in .env")
         return SecretStr(raw)
 
+    @field_validator("frontend_url")
+    @classmethod
+    def normalize_frontend_url(cls, value: str) -> str:
+        return value.strip().rstrip("/")
+
     @property
     def cors_origin_list(self) -> list[str]:
-        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        origins: list[str] = []
+        for candidate in [self.frontend_url, *self.cors_origins.split(",")]:
+            cleaned = candidate.strip().rstrip("/")
+            if cleaned and cleaned not in origins:
+                origins.append(cleaned)
+        return origins
 
     def resolved_db_path(self) -> Path:
         path = self.relate_db_path
@@ -72,3 +83,19 @@ def load_settings() -> Settings:
     settings.resolved_mindsets_dir()
     settings.logs_dir.mkdir(parents=True, exist_ok=True)
     return settings
+
+
+def get_cors_origins() -> list[str]:
+    try:
+        return load_settings().cors_origin_list
+    except (ValueError, OSError):
+        raw_frontend = os.getenv("FRONTEND_URL", "http://localhost:3000")
+        raw_cors = os.getenv(
+            "CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+        )
+        origins: list[str] = []
+        for candidate in [raw_frontend, *raw_cors.split(",")]:
+            cleaned = candidate.strip().rstrip("/")
+            if cleaned and cleaned not in origins:
+                origins.append(cleaned)
+        return origins
