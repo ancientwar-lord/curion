@@ -457,6 +457,140 @@ class RelateStore:
             edge_count=len(links),
         )
 
+    def save_article_analysis(
+        self,
+        *,
+        title: str,
+        concepts: list[str],
+        questions: list[dict[str, object]],
+    ) -> None:
+        now = datetime.now(UTC).isoformat()
+        article_id = f"art-{uuid.uuid4().hex[:10]}"
+        self._run(
+            """
+            MERGE (u:User {id: 'primary'})
+            CREATE (a:Article {id: $article_id, title: $title, created_at: $now})
+            MERGE (u)-[:READ]->(a)
+            """,
+            {"article_id": article_id, "title": title, "now": now},
+        )
+        for cname in concepts:
+            self._run(
+                """
+                MATCH (a:Article {id: $article_id})
+                MERGE (c:Concept {name: $cname})
+                ON CREATE SET c.description = $cname, c.interest_weight = 1.6
+                ON MATCH SET c.interest_weight = COALESCE(c.interest_weight, 1.4) + 0.25
+                MERGE (a)-[:MENTIONS]->(c)
+                """,
+                {"article_id": article_id, "cname": cname},
+            )
+        for q in questions:
+            self._run(
+                """
+                MATCH (a:Article {id: $article_id})
+                MERGE (c:Concept {name: $cname})
+                ON CREATE SET c.description = $cname, c.interest_weight = 1.5
+                MERGE (q:Question {id: $qid})
+                SET q.text = $qtext, q.kind = $qkind, q.difficulty = $qdiff, q.created_at = $now
+                MERGE (a)-[:GENERATED]->(q)
+                MERGE (q)-[:ABOUT]->(c)
+                """,
+                {
+                    "article_id": article_id,
+                    "cname": str(q["concept"]),
+                    "qid": str(q["id"]),
+                    "qtext": str(q["text"]),
+                    "qkind": str(q.get("kind", "article")),
+                    "qdiff": int(q.get("difficulty", 1)),
+                    "now": now,
+                },
+            )
+        self._run("RETURN 1 AS ok", flush=True)
+
+    def save_user_learning(
+        self,
+        *,
+        learning_id: str,
+        question_id: str,
+        concept: str,
+        learning_text: str,
+        new_level: int,
+        followups: list[dict[str, object]],
+    ) -> None:
+        now = datetime.now(UTC).isoformat()
+        self._run(
+            """
+            MERGE (u:User {id: 'primary'})
+            MERGE (c:Concept {name: $concept})
+            ON CREATE SET c.description = $concept, c.interest_weight = 1.8
+            ON MATCH SET c.interest_weight = COALESCE(c.interest_weight, 1.5) + 0.35
+            MERGE (u)-[al:AT_LEVEL]->(c)
+            SET al.level = $new_level, al.updated_at = $now
+            CREATE (l:Learning {id: $lid, text: $ltext, created_at: $now})
+            MERGE (u)-[:WROTE]->(l)
+            MERGE (l)-[:ABOUT]->(c)
+            """,
+            {
+                "concept": concept,
+                "new_level": int(new_level),
+                "lid": learning_id,
+                "ltext": learning_text,
+                "now": now,
+            },
+        )
+        self._run(
+            """
+            MATCH (l:Learning {id: $lid})
+            MATCH (q:Question {id: $qid})
+            MERGE (l)-[:ANSWERS]->(q)
+            """,
+            {"lid": learning_id, "qid": question_id},
+        )
+        for fq in followups:
+            self._run(
+                """
+                MATCH (l:Learning {id: $lid})
+                MERGE (c:Concept {name: $cname})
+                MERGE (q:Question {id: $qid})
+                SET q.text = $qtext, q.kind = 'followup', q.difficulty = $qdiff, q.created_at = $now
+                MERGE (q)-[:INSPIRED_BY]->(l)
+                MERGE (q)-[:ABOUT]->(c)
+                """,
+                {
+                    "lid": learning_id,
+                    "cname": str(fq["concept"]),
+                    "qid": str(fq["id"]),
+                    "qtext": str(fq["text"]),
+                    "qdiff": int(fq.get("difficulty", 2)),
+                    "now": now,
+                },
+            )
+        self._run("RETURN 1 AS ok", flush=True)
+
+    def calibrate_concept_level(self, concept: str, delta: int) -> int:
+        now = datetime.now(UTC).isoformat()
+        rows = self._run(
+            """
+            MERGE (u:User {id: 'primary'})
+            MERGE (c:Concept {name: $concept})
+            ON CREATE SET c.description = $concept, c.interest_weight = 1.5
+            MERGE (u)-[al:AT_LEVEL]->(c)
+            SET al.level = CASE
+                WHEN COALESCE(al.level, 1) + $delta < 0 THEN 0
+                WHEN COALESCE(al.level, 1) + $delta > 3 THEN 3
+                ELSE COALESCE(al.level, 1) + $delta
+            END,
+            al.updated_at = $now
+            RETURN al.level AS level
+            """,
+            {"concept": concept, "delta": int(delta), "now": now},
+            flush=True,
+        )
+        if rows and rows[0].get("level") is not None:
+            return int(rows[0]["level"])
+        return max(0, min(3, 1 + int(delta)))
+
 
 _store_lock = threading.Lock()
 _shared_store: RelateStore | None = None

@@ -128,6 +128,7 @@ export async function analyzeArticle(
   content: string,
   lens: string
 ): Promise<{
+  structured_markdown: string;
   concepts: string[];
   questions: QuestionItem[];
 }> {

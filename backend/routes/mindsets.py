@@ -3,16 +3,31 @@ from fastapi import APIRouter
 from config import load_settings
 from relate_client import get_relate_store
 from schemas import (
+    ArticleAnalyzeRequest,
+    ArticleAnalyzeResponse,
+    CalibrateRequest,
+    CalibrateResponse,
+    DecisionRequest,
+    DecisionResponseOut,
+    GapItemOut,
     GraphResponse,
+    LearningSaveRequest,
+    LearningSaveResponse,
+    MarkHelpedRequest,
     MindsetOut,
     OnboardingConfirmRequest,
     OnboardingRecommendResponse,
     OnboardingRequest,
     OnboardingStatusResponse,
 )
+from services.advisor import advise_on_decision, compute_goal_gaps
 from services.onboarding import (
     confirm_onboarding_selection,
     recommend_mindsets_for_goal,
+)
+from services.studio import (
+    analyze_article_for_studio,
+    save_learning_for_studio,
 )
 
 router = APIRouter(tags=["mindsets"])
@@ -68,3 +83,46 @@ def get_graph() -> GraphResponse:
     settings = load_settings()
     store = get_relate_store(settings)
     return store.get_full_graph()
+
+
+@router.get("/advisor/gaps", response_model=list[GapItemOut])
+def get_advisor_gaps() -> list[GapItemOut]:
+    settings = load_settings()
+    store = get_relate_store(settings)
+    return compute_goal_gaps(store)
+
+
+@router.post("/decisions", response_model=DecisionResponseOut)
+def post_decision_query(payload: DecisionRequest) -> DecisionResponseOut:
+    settings = load_settings()
+    store = get_relate_store(settings)
+    return advise_on_decision(payload.text, store=store, settings=settings)
+
+
+@router.post("/decisions/{decision_id}/helped")
+def post_decision_helped(
+    decision_id: str, payload: MarkHelpedRequest
+) -> dict[str, bool | str]:
+    return {"ok": True, "decision_id": decision_id, "learning_id": payload.learning_id}
+
+
+@router.post("/articles", response_model=ArticleAnalyzeResponse)
+def post_analyze_article(payload: ArticleAnalyzeRequest) -> ArticleAnalyzeResponse:
+    settings = load_settings()
+    store = get_relate_store(settings)
+    return analyze_article_for_studio(payload, store=store, settings=settings)
+
+
+@router.post("/learnings", response_model=LearningSaveResponse)
+def post_save_learning(payload: LearningSaveRequest) -> LearningSaveResponse:
+    settings = load_settings()
+    store = get_relate_store(settings)
+    return save_learning_for_studio(payload, store=store, settings=settings)
+
+
+@router.post("/calibrate", response_model=CalibrateResponse)
+def post_calibrate_concept(payload: CalibrateRequest) -> CalibrateResponse:
+    settings = load_settings()
+    store = get_relate_store(settings)
+    new_level = store.calibrate_concept_level(payload.concept, payload.delta)
+    return CalibrateResponse(concept=payload.concept, new_level=new_level)

@@ -87,7 +87,7 @@ export function CuriosityGraphCanvas({
   useEffect(() => {
     if (graph.nodes.length === 0) return;
     const timer = setTimeout(() => {
-      fgRef.current?.zoomToFit(450, compact ? 32 : 56);
+      fgRef.current?.zoomToFit(450, compact ? 44 : 84);
     }, 350);
     return () => clearTimeout(timer);
   }, [graph.node_count, graph.edge_count, compact]);
@@ -107,14 +107,8 @@ export function CuriosityGraphCanvas({
   }, []);
 
   const handleFit = useCallback(() => {
-    fgRef.current?.zoomToFit(350, compact ? 32 : 56);
+    fgRef.current?.zoomToFit(350, compact ? 44 : 84);
   }, [compact]);
-
-  const storeLabel = useMemo(() => {
-    const raw = graph.store_file || "curion.rl";
-    const file = raw.split(/[/\\]/).pop() || "curion.rl";
-    return file === "curion.rl" ? "curion.relate" : file;
-  }, [graph.store_file]);
 
   return (
     <div
@@ -122,7 +116,7 @@ export function CuriosityGraphCanvas({
       className={`relative w-full h-full overflow-hidden select-none ${className}`}
       style={{
         background:
-          "radial-gradient(ellipse 72% 68% at 50% 48%, #342518 0%, #20160f 56%, #140e0a 100%)",
+          "radial-gradient(ellipse 74% 70% at 50% 48%, #423123 0%, #2b2017 56%, #1f1711 100%)",
       }}
     >
       {/* Subtle ambient warm glow overlay */}
@@ -166,6 +160,9 @@ export function CuriosityGraphCanvas({
           backgroundColor="rgba(0,0,0,0)"
           cooldownTicks={90}
           d3VelocityDecay={0.35}
+          onEngineStop={() => {
+            fgRef.current?.zoomToFit(400, compact ? 44 : 84);
+          }}
           linkColor={(linkObj) => {
             const link = linkObj as unknown as {
               source: string | PositionedNode;
@@ -294,51 +291,59 @@ export function CuriosityGraphCanvas({
                 : "rgba(255, 232, 190, 0.72)";
             ctx.stroke();
 
-            // Label pill for important / highlighted / hovered / selected nodes
+            // Label pill: never label the center User orb; show for Mindset/Concept/hovered/selected/highlighted
             const showLabel =
-              isSelected ||
-              isHovered ||
-              isHighlighted ||
-              isUser ||
-              isMindset ||
-              (isConcept && (!compact || weight >= 1.6 || globalScale >= 1.25)) ||
-              (!compact && globalScale >= 1.55);
+              !isUser &&
+              (isSelected ||
+                isHovered ||
+                isHighlighted ||
+                isMindset ||
+                (isConcept &&
+                  (compact
+                    ? weight >= 1.75 || globalScale >= 1.4
+                    : weight >= 1.5 || globalScale >= 1.15)));
 
             if (showLabel) {
-              const fontSize = Math.max(
-                compact ? 8 : 9,
-                (isSelected || isHighlighted ? 11.5 : 10.5) / globalScale
+              const targetScreenPx =
+                isSelected || isHovered || isHighlighted
+                  ? 10.5
+                  : compact
+                  ? 8.5
+                  : 9.2;
+              const fontSize = Math.min(
+                6.2,
+                Math.max(2.8, targetScreenPx / globalScale)
               );
               ctx.font = `${
-                isConcept || isUser || isMindset || isHighlighted ? "600" : "400"
+                isSelected || isHovered || isHighlighted ? "600" : "500"
               } ${fontSize}px Inter, system-ui, sans-serif`;
 
-              const maxLen = compact ? 20 : 26;
+              const maxLen = compact ? 18 : 24;
               const shortLabel =
                 node.label.length > maxLen
                   ? `${node.label.slice(0, maxLen)}…`
                   : node.label;
 
               const textW = ctx.measureText(shortLabel).width;
-              const padX = 4.5 / globalScale;
-              const padY = 2.2 / globalScale;
+              const padX = 3.2 / globalScale;
+              const padY = 1.6 / globalScale;
               const boxW = textW + padX * 2;
               const boxH = fontSize + padY * 2;
               const boxX = node.x - boxW / 2;
-              const boxY = node.y + radius + 3.5 / globalScale;
+              const boxY = node.y + radius + 2.4 / globalScale;
 
-              // Pill background
+              // Subtle pill background
               ctx.fillStyle =
-                isSelected || isHighlighted
-                  ? "rgba(24, 18, 13, 0.92)"
-                  : "rgba(18, 13, 9, 0.78)";
+                isSelected || isHovered || isHighlighted
+                  ? "rgba(24, 18, 13, 0.88)"
+                  : "rgba(22, 16, 12, 0.52)";
               ctx.strokeStyle =
-                isSelected || isHighlighted
-                  ? "rgba(243, 174, 75, 0.75)"
-                  : "rgba(243, 196, 128, 0.25)";
-              ctx.lineWidth = 0.8 / globalScale;
+                isSelected || isHovered || isHighlighted
+                  ? "rgba(243, 174, 75, 0.72)"
+                  : "rgba(243, 196, 128, 0.14)";
+              ctx.lineWidth = 0.65 / globalScale;
 
-              const r = 3.5 / globalScale;
+              const r = 2.8 / globalScale;
               ctx.beginPath();
               ctx.roundRect(boxX, boxY, boxW, boxH, r);
               ctx.fill();
@@ -347,41 +352,39 @@ export function CuriosityGraphCanvas({
               ctx.textAlign = "center";
               ctx.textBaseline = "middle";
               ctx.fillStyle =
-                isSelected || isHighlighted ? "#fff5e0" : "#ebd8bc";
+                isSelected || isHovered || isHighlighted
+                  ? "#fff4e0"
+                  : "rgba(224, 203, 176, 0.78)";
               ctx.fillText(shortLabel, node.x, boxY + boxH / 2);
             }
           }}
         />
       )}
 
-      {/* Top-right Expand Button (for mini graph in Studio) */}
+      {/* Top-right Fullscreen Icon Button (4-corner bracket icon, no rectangular text pill) */}
       {onExpand && (
         <button
           type="button"
           onClick={onExpand}
-          title="Expand Curiosity Graph"
-          className="absolute top-2.5 right-2.5 z-20 px-2.5 py-1 rounded-lg bg-[#1a130d]/80 hover:bg-[#2a1e14] border border-[#f3ae4b]/30 text-[#f7e2be] text-[11px] font-medium backdrop-blur-sm transition-colors cursor-pointer flex items-center gap-1"
+          title="Toggle full screen"
+          className="absolute top-3 right-3 z-20 w-8 h-8 rounded-lg bg-[#1a130d]/75 hover:bg-[#2a1e14] border border-[#f3ae4b]/30 text-[#f7e2be] backdrop-blur-sm transition-colors cursor-pointer flex items-center justify-center"
         >
-          <span>Expand</span>
-          <span aria-hidden="true">↗</span>
+          <svg
+            className="w-4 h-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+            <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+            <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+            <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+          </svg>
         </button>
       )}
-
-      {/* Bottom-left local file status pill */}
-      <div className="absolute bottom-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full bg-[#17110c]/85 border border-[#f3ae4b]/25 backdrop-blur-sm flex items-center gap-2 font-[family-name:var(--font-mono)] text-[10px] text-[#dfc9a8]">
-        <span className="w-1.5 h-1.5 rounded-full bg-[#f3ae4b] shadow-[0_0_8px_#f3ae4b]" />
-        <span>{storeLabel}</span>
-        <span className="text-[#8e7a62]">•</span>
-        <span className="text-[#b8a287]">local file</span>
-        {!compact && (
-          <>
-            <span className="text-[#8e7a62]">•</span>
-            <span className="text-[#b8a287]">
-              {graph.node_count}n · {graph.edge_count}e
-            </span>
-          </>
-        )}
-      </div>
 
       {/* Bottom-right Zoom / Fit Controls */}
       {graph.nodes.length > 0 && (

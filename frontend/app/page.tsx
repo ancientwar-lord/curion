@@ -19,7 +19,6 @@ import { HomeHero } from "@/components/HomeHero";
 import { OnboardingFlow } from "@/components/OnboardingFlow";
 import { StudioSidebar } from "@/components/StudioSidebar";
 import { StudioWorkspaceView } from "@/components/StudioWorkspaceView";
-import { AdvisorView } from "@/components/AdvisorView";
 import { GraphAdvisorHub } from "@/components/GraphAdvisorHub";
 
 export default function CurionAppPage() {
@@ -74,7 +73,7 @@ export default function CurionAppPage() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-[#fdfbf7] text-[#181715]">
+    <div className="min-h-screen flex flex-col md:flex-row bg-[#1f1812] text-[#f5eadc]">
       <StudioSidebar
         activeSection={studioSection}
         onSelectSection={setStudioSection}
@@ -90,14 +89,7 @@ export default function CurionAppPage() {
       />
 
       <main className="flex-1 flex flex-col min-w-0 min-h-screen md:h-screen md:overflow-hidden">
-        {studioSection === "advisor" ? (
-          <AdvisorView
-            savedGoal={savedGoal}
-            gaps={gaps}
-            onExploreInStudio={() => setStudioSection("studio")}
-            onOpenOnboarding={() => setShowOnboarding(true)}
-          />
-        ) : studioSection === "studio" ? (
+        {studioSection === "studio" ? (
           <StudioWorkspaceView
             mindsets={mindsets}
             activeLens={activeLens}
@@ -109,8 +101,11 @@ export default function CurionAppPage() {
         ) : (
           <GraphAdvisorHub
             graph={graph}
+            gaps={gaps}
+            savedGoal={savedGoal}
             onRefresh={refreshData}
             onExploreInStudio={() => setStudioSection("studio")}
+            onOpenOnboarding={() => setShowOnboarding(true)}
           />
         )}
       </main>

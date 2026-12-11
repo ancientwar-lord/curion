@@ -8,7 +8,7 @@ import {
   Mindset,
   QuestionItem,
 } from "@/lib/types";
-import { analyzeArticle, calibrateConcept, saveLearning } from "@/lib/api";
+import { analyzeArticle, saveLearning } from "@/lib/api";
 import { CuriosityGraphCanvas } from "@/components/CuriosityGraphCanvas";
 
 interface StudioWorkspaceViewProps {
@@ -24,6 +24,111 @@ function formatLensPill(name: string): string {
   return name.replace(/\s+mindset$/i, "").trim();
 }
 
+/** Lightweight inline Markdown formatter for **bold** and `code` */
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return (
+        <strong key={idx} className="font-semibold text-[#fff7ea]">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return (
+        <code
+          key={idx}
+          className="px-1.5 py-0.5 rounded bg-[#1b1510] border border-[#3d3025] font-[family-name:var(--font-mono)] text-[11.5px] text-[#fde0ac]"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={idx}>{part}</span>;
+  });
+}
+
+/** Clean block-level Markdown renderer for AI-structured article notes */
+function StructuredMarkdownView({ markdown }: { markdown: string }) {
+  const lines = markdown.replace(/\r\n/g, "\n").split("\n");
+  const blocks: React.ReactNode[] = [];
+  let listItems: string[] = [];
+  let keyCounter = 0;
+
+  const flushList = () => {
+    if (listItems.length === 0) return;
+    blocks.push(
+      <ul
+        key={`ul-${keyCounter++}`}
+        className="space-y-1.5 pl-4 list-disc marker:text-[#f3ae4b] text-[13px] text-[#e5d5c0] leading-relaxed"
+      >
+        {listItems.map((item, i) => (
+          <li key={i}>{renderInlineMarkdown(item)}</li>
+        ))}
+      </ul>
+    );
+    listItems = [];
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      flushList();
+      continue;
+    }
+
+    if (line.startsWith("### ")) {
+      flushList();
+      blocks.push(
+        <h3
+          key={`h3-${keyCounter++}`}
+          className="pt-2 font-[family-name:var(--font-display)] text-[14.5px] font-semibold text-[#fde0ac] tracking-tight"
+        >
+          {renderInlineMarkdown(line.slice(4))}
+        </h3>
+      );
+    } else if (line.startsWith("## ")) {
+      flushList();
+      blocks.push(
+        <h2
+          key={`h2-${keyCounter++}`}
+          className="pt-1 font-[family-name:var(--font-display)] text-[16.5px] font-bold text-[#fff5e4] tracking-tight border-b border-[#3a2e23] pb-1"
+        >
+          {renderInlineMarkdown(line.slice(3))}
+        </h2>
+      );
+    } else if (line.startsWith("# ")) {
+      flushList();
+      blocks.push(
+        <h1
+          key={`h1-${keyCounter++}`}
+          className="font-[family-name:var(--font-display)] text-[18px] font-bold text-[#fff5e4] tracking-tight"
+        >
+          {renderInlineMarkdown(line.slice(2))}
+        </h1>
+      );
+    } else if (/^[-*•]\s+/.test(line)) {
+      listItems.push(line.replace(/^[-*•]\s+/, ""));
+    } else if (/^\d+\.\s+/.test(line)) {
+      listItems.push(line.replace(/^\d+\.\s+/, ""));
+    } else {
+      flushList();
+      blocks.push(
+        <p
+          key={`p-${keyCounter++}`}
+          className="text-[13px] text-[#e5d5c0] leading-relaxed"
+        >
+          {renderInlineMarkdown(line)}
+        </p>
+      );
+    }
+  }
+  flushList();
+
+  return <div className="space-y-2.5">{blocks}</div>;
+}
+
 export function StudioWorkspaceView({
   mindsets,
   activeLens,
@@ -32,57 +137,35 @@ export function StudioWorkspaceView({
   onGraphMutated,
 }: StudioWorkspaceViewProps) {
   const [articleText, setArticleText] = useState("");
+  const [structuredMarkdown, setStructuredMarkdown] = useState<string | null>(
+    null
+  );
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [concepts, setConcepts] = useState<string[]>([]);
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
   const [activeQuestionId, setActiveQuestionId] = useState<string | null>(null);
-  const [dockInput, setDockInput] = useState("");
+  const [learningInput, setLearningInput] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savedLearnings, setSavedLearnings] = useState<
     Record<string, LearningResult>
   >({});
-  const [calibrationMsg, setCalibrationMsg] = useState<string | null>(null);
-  const [masteryOverride, setMasteryOverride] = useState<number | null>(null);
   const [graphExpanded, setGraphExpanded] = useState(false);
   const [selectedGraphNode, setSelectedGraphNode] = useState<GraphNode | null>(
     null
   );
 
-  // Determine the currently active question for the fixed bottom dock
+  // Active first-principles question for the bottom learning box
   const activeQuestion = useMemo(() => {
     if (questions.length === 0) return null;
     if (activeQuestionId) {
       const found = questions.find((q) => q.id === activeQuestionId);
-      if (found && !savedLearnings[found.id]) return found;
+      if (found) return found;
     }
     const firstUnanswered = questions.find((q) => !savedLearnings[q.id]);
     return firstUnanswered ?? questions[questions.length - 1];
   }, [questions, activeQuestionId, savedLearnings]);
 
-  // Compute current mastery percentage (0-100%) from latest saved learning, graph concept level, or question difficulty
-  const masteryPercent = useMemo(() => {
-    if (masteryOverride !== null) {
-      return Math.min(100, Math.max(8, Math.round((masteryOverride / 3) * 100)));
-    }
-    const savedList = Object.values(savedLearnings);
-    if (savedList.length > 0) {
-      const latest = savedList[savedList.length - 1];
-      return Math.min(100, Math.max(15, Math.round((latest.new_level / 3) * 100)));
-    }
-    if (activeQuestion) {
-      const conceptNode = graph.nodes.find(
-        (n) =>
-          n.type === "Concept" &&
-          n.label.toLowerCase() === activeQuestion.concept.toLowerCase()
-      );
-      const lvl = conceptNode?.level ?? activeQuestion.difficulty ?? 1;
-      return Math.min(100, Math.max(15, Math.round((lvl / 3) * 100)));
-    }
-    return 33;
-  }, [masteryOverride, savedLearnings, activeQuestion, graph.nodes]);
-
-  // Auto-derive a short title from the first line of pasted text (no separate title input)
   const derivedTitle = useMemo(() => {
     const firstLine = articleText.trim().split(/\r?\n/)[0]?.trim() ?? "";
     if (!firstLine) return "Untitled Article";
@@ -90,13 +173,13 @@ export function StudioWorkspaceView({
   }, [articleText]);
 
   const handleNewArticle = () => {
+    setStructuredMarkdown(null);
     setQuestions([]);
     setConcepts([]);
     setSavedLearnings({});
     setActiveQuestionId(null);
-    setMasteryOverride(null);
-    setCalibrationMsg(null);
-    setDockInput("");
+    setLearningInput("");
+    setError(null);
   };
 
   const handleAnalyze = async (lensOverride?: string) => {
@@ -104,9 +187,9 @@ export function StudioWorkspaceView({
     if (!articleText.trim()) return;
     setAnalyzing(true);
     setError(null);
-    setCalibrationMsg(null);
     try {
       const res = await analyzeArticle(derivedTitle, articleText, lensToUse);
+      setStructuredMarkdown(res.structured_markdown);
       setConcepts(res.concepts);
       setQuestions(res.questions);
       setActiveQuestionId(res.questions[0]?.id ?? null);
@@ -120,13 +203,12 @@ export function StudioWorkspaceView({
     }
   };
 
-  const handleSubmitDockLearning = async () => {
+  const handleSaveLearning = async () => {
     if (!activeQuestion) return;
-    const text = dockInput.trim();
+    const text = learningInput.trim();
     if (!text) return;
     setSavingId(activeQuestion.id);
     setError(null);
-    setCalibrationMsg(null);
     try {
       const res = await saveLearning({
         question_id: activeQuestion.id,
@@ -134,8 +216,7 @@ export function StudioWorkspaceView({
         learning_text: text,
       });
       setSavedLearnings((prev) => ({ ...prev, [activeQuestion.id]: res }));
-      setMasteryOverride(res.new_level);
-      setDockInput("");
+      setLearningInput("");
       if (res.followups.length > 0) {
         setQuestions((prev) => [...prev, ...res.followups]);
         setActiveQuestionId(res.followups[0].id);
@@ -148,331 +229,24 @@ export function StudioWorkspaceView({
     }
   };
 
-  const handleExplicitCalibrate = async (q: QuestionItem, delta: 1 | -1) => {
-    try {
-      const res = await calibrateConcept(q.concept, delta);
-      setMasteryOverride(res.new_level);
-      setCalibrationMsg(
-        `Calibrated ${res.concept} → Level ${res.new_level} / 3`
-      );
-      onGraphMutated();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Failed to calibrate level."
-      );
-    }
-  };
-
-  // Reusable Socratic Inquiry Canvas (used both in Studio right pane & Expanded Graph overlay)
-  const renderSocraticCanvas = (isOverlay = false) => (
-    <div
-      className={`flex flex-col bg-white/95 border border-[#e9e2d7] overflow-hidden ${
-        isOverlay
-          ? "h-full rounded-2xl shadow-[0_24px_64px_rgba(0,0,0,0.45)]"
-          : "h-full rounded-2xl shadow-[0_12px_36px_rgba(164,126,74,0.08)]"
-      }`}
-    >
-      {/* 1. Top Strip: Title + Extracted Concepts + Mastery Level */}
-      <div className="shrink-0 px-5 pt-4 pb-3.5 border-b border-[#efe9df] bg-[#fdfbf7]/80 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <h2 className="font-[family-name:var(--font-display)] text-[16px] font-bold tracking-tight text-[#181715]">
-              Socratic Inquiry
-            </h2>
-            {questions.length > 0 && (
-              <span className="px-2 py-0.5 rounded-full bg-[#fef3df] border border-[#f5d5a3] font-[family-name:var(--font-mono)] text-[10px] text-[#9e5b0e]">
-                {Object.keys(savedLearnings).length}/{questions.length} answered
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            {activeQuestion && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => handleExplicitCalibrate(activeQuestion, 1)}
-                  title="Mark question too basic (+1 mastery)"
-                  className="px-2 py-0.5 rounded-md border border-[#e6dfd4] bg-white text-[10.5px] text-[#5c564e] hover:bg-[#faf4ea] cursor-pointer"
-                >
-                  +1
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleExplicitCalibrate(activeQuestion, -1)}
-                  title="Mark question too hard (-1 mastery)"
-                  className="px-2 py-0.5 rounded-md border border-[#e6dfd4] bg-white text-[10.5px] text-[#5c564e] hover:bg-[#faf4ea] cursor-pointer"
-                >
-                  -1
-                </button>
-              </>
-            )}
-            {isOverlay && (
-              <button
-                type="button"
-                onClick={() => setGraphExpanded(false)}
-                title="Close expanded view"
-                className="ml-1 w-7 h-7 rounded-lg hover:bg-[#f3ece0] text-[#5c564e] hover:text-[#181715] flex items-center justify-center text-[15px] cursor-pointer"
-              >
-                ×
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Compact Source Article bar (after questions are generated) */}
-        {questions.length > 0 && (
-          <div className="flex items-center justify-between gap-2 rounded-lg bg-white border border-[#ebe4d9] px-3 py-1.5">
-            <p className="min-w-0 text-[11.5px] text-[#5c564e] truncate">
-              <span className="font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.06em] text-[#8c8479] mr-1.5">
-                Source:
-              </span>
-              {derivedTitle}
-            </p>
-            <button
-              type="button"
-              onClick={handleNewArticle}
-              className="shrink-0 px-2 py-0.5 rounded-md border border-[#e6dfd4] bg-[#fdfbf7] hover:bg-[#faf4ea] text-[10.5px] font-medium text-[#5c564e] cursor-pointer"
-            >
-              New article
-            </button>
-          </div>
-        )}
-
-        {/* Extracted Concepts Pills */}
-        {concepts.length > 0 && (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.06em] text-[#8c8479] mr-0.5">
-              Concepts:
-            </span>
-            {concepts.map((c) => (
-              <span
-                key={c}
-                className="px-2 py-0.5 rounded-full bg-[#fef3df] border border-[#f5d5a3] text-[11px] font-medium text-[#9e5b0e]"
-              >
-                {c}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {/* Current Mastery Level Indicator */}
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.06em] text-[#7a736a]">
-              Mastery Level
-            </span>
-            <span className="font-[family-name:var(--font-mono)] text-[10.5px] font-medium text-[#246b4b]">
-              {masteryPercent}% ·{" "}
-              {savingId
-                ? "Calibrating..."
-                : calibrationMsg || "Auto-calibrating"}
-            </span>
-          </div>
-          <div className="h-1.5 w-full rounded-full bg-[#efe8dc] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-[#f3ae4b] to-[#2f855a] transition-all duration-500"
-              style={{ width: `${masteryPercent}%` }}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Middle Feed: First-Principles Questions + Written Learnings Thread */}
-      <div
-        className={`flex-1 overflow-y-auto px-5 py-4 ${
-          questions.length === 0 ? "flex flex-col" : "space-y-3.5"
-        }`}
-      >
-        {questions.length === 0 ? (
-          /* Source Article paste box lives inside the Socratic panel */
-          <div className="flex-1 min-h-[240px] flex flex-col gap-2.5">
-            <div className="flex items-center justify-between">
-              <span className="font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.08em] text-[#8c8479]">
-                SOURCE ARTICLE
-              </span>
-              <span className="font-[family-name:var(--font-mono)] text-[10px] text-[#9b9387]">
-                {articleText.length} chars
-              </span>
-            </div>
-
-            <textarea
-              value={articleText}
-              onChange={(e) => setArticleText(e.target.value)}
-              placeholder="Paste article text or notes here..."
-              className="flex-1 min-h-[180px] w-full rounded-xl border border-[#e6dfd4] bg-[#fdfbf7] px-3.5 py-3 text-[13px] leading-relaxed text-[#2b2824] focus:outline-none focus:border-[#f3ae4b] resize-none"
-            />
-
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] text-[#7a736a] truncate">
-                Tuned to {formatLensPill(activeLens || "active lens")} · concepts
-                will light up the live graph
-              </p>
-              <button
-                type="button"
-                disabled={analyzing || !articleText.trim()}
-                onClick={() => handleAnalyze()}
-                className="shrink-0 px-4 py-2 rounded-lg bg-[#f9dfb5] hover:bg-[#f4d098] border border-[#f2cc92] text-[#181715] text-[12.5px] font-medium transition-colors cursor-pointer disabled:opacity-50"
-              >
-                {analyzing ? "Extracting..." : "Ask Questions"}
-              </button>
-            </div>
-          </div>
-        ) : (
-          questions.map((q, idx) => {
-            const saved = savedLearnings[q.id];
-            const isSelected = activeQuestion?.id === q.id && !saved;
-            return (
-              <div
-                key={q.id}
-                onClick={() => {
-                  if (!saved) setActiveQuestionId(q.id);
-                }}
-                className={`rounded-xl border p-4 transition-all ${
-                  q.kind === "followup" ? "ml-3" : ""
-                } ${
-                  isSelected
-                    ? "bg-[#fffdf9] border-[#f3ae4b] ring-2 ring-[#f3ae4b]/20 cursor-pointer"
-                    : saved
-                    ? "bg-white border-[#e9e2d7]"
-                    : "bg-white/90 border-[#ece5d9] hover:border-[#d8cbb8] cursor-pointer"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.06em] text-[#8c8479]">
-                      {q.kind === "followup"
-                        ? "FOLLOW-UP PROMPT"
-                        : `QUESTION ${idx + 1}`}
-                    </span>
-                    <span className="px-2 py-0.5 rounded bg-[#fef3df] text-[#b86b11] font-[family-name:var(--font-mono)] text-[9.5px] uppercase">
-                      {q.concept}
-                    </span>
-                  </div>
-                  <span className="font-[family-name:var(--font-mono)] text-[9.5px] text-[#8c8479]">
-                    L{q.difficulty}
-                  </span>
-                </div>
-
-                <p className="text-[14px] font-semibold text-[#181715] leading-snug">
-                  {q.text}
-                </p>
-
-                {saved ? (
-                  <div className="mt-3 p-3 rounded-xl bg-[#f4faf6] border border-[#cde8d7]">
-                    <div className="flex items-center justify-between gap-2 text-[10px] font-[family-name:var(--font-mono)] text-[#246b4b]">
-                      <span className="px-1.5 py-0.5 rounded bg-[#e2f3e8] font-semibold">
-                        Your Written Learning
-                      </span>
-                      <span>
-                        DEPTH {Math.round(saved.depth_score * 100)}% → L
-                        {saved.new_level}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-[13px] text-[#181715] leading-relaxed">
-                      &ldquo;{saved.text}&rdquo;
-                    </p>
-                    <p className="mt-1 text-[11px] text-[#456b58]">
-                      {saved.reason}
-                    </p>
-                  </div>
-                ) : (
-                  isSelected && (
-                    <p className="mt-2 text-[11px] font-[family-name:var(--font-mono)] text-[#b86b11]">
-                      ● Active prompt — type your learning below
-                    </p>
-                  )
-                )}
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      {/* 3. Bottom Dock: Fixed Learning Input (only once questions exist) */}
-      {questions.length > 0 && (
-      <div className="shrink-0 px-4 py-3 border-t border-[#efe9df] bg-[#fdfbf7]">
-        {activeQuestion && !savedLearnings[activeQuestion.id] ? (
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between px-1 text-[10.5px] text-[#7a736a]">
-              <span className="truncate">
-                Answering:{" "}
-                <strong className="text-[#181715]">
-                  {activeQuestion.concept}
-                </strong>
-              </span>
-              <span className="shrink-0 font-[family-name:var(--font-mono)] text-[9.5px] text-[#8c8479]">
-                Author: You
-              </span>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSubmitDockLearning();
-              }}
-              className="flex items-center gap-2 rounded-full bg-[#211d1a] px-3.5 py-1.5 shadow-[0_6px_20px_rgba(24,23,21,0.16)]"
-            >
-              <input
-                type="text"
-                value={dockInput}
-                onChange={(e) => setDockInput(e.target.value)}
-                disabled={savingId !== null}
-                placeholder="Type your learning here..."
-                className="flex-1 bg-transparent text-[13px] text-[#fdfbf7] placeholder:text-[#9c9184] focus:outline-none py-1.5 px-1"
-              />
-              <button
-                type="submit"
-                disabled={savingId !== null || !dockInput.trim()}
-                title="Save learning & trigger follow-up"
-                className="w-8 h-8 rounded-full bg-[#fdfbf7] hover:bg-[#f9dfb5] text-[#181715] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 shrink-0"
-              >
-                {savingId ? (
-                  <span className="w-3 h-3 rounded-full border-2 border-[#181715] border-t-transparent animate-spin" />
-                ) : (
-                  <svg
-                    className="w-4 h-4"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <line x1="22" y1="2" x2="11" y2="13" />
-                    <polygon points="22 2 15 22 11 13 2 9 22 2" />
-                  </svg>
-                )}
-              </button>
-            </form>
-          </div>
-        ) : (
-          <div className="flex items-center gap-2 rounded-full bg-[#211d1a]/70 px-4 py-2.5 text-[12.5px] text-[#b8aca0]">
-            <span>
-              All current prompts answered! Click New article or switch lens.
-            </span>
-          </div>
-        )}
-      </div>
-      )}
-    </div>
-  );
+  const savedLearningList = Object.values(savedLearnings);
 
   return (
-    <div className="flex-1 md:h-screen md:overflow-hidden curion-ambient-bg flex flex-col px-5 sm:px-7 py-4 gap-3.5">
+    <div className="flex-1 md:h-screen md:overflow-hidden curion-dashboard-bg flex flex-col px-5 sm:px-7 py-4 gap-3.5">
       {/* 1. Single-Line Compact Top Header */}
-      <header className="shrink-0 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 border-b border-[#e9e2d7] pb-3">
+      <header className="shrink-0 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 border-b border-[#3a2e23] pb-3">
         <div className="min-w-0">
-          <p className="font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.08em] text-[#8c8479]">
+          <p className="font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.08em] text-[#a99681]">
             CURIOSITY STUDIO
           </p>
-          <h1 className="font-[family-name:var(--font-display)] text-[19px] sm:text-[22px] font-bold tracking-tight text-[#181715] leading-tight truncate">
+          <h1 className="font-[family-name:var(--font-display)] text-[19px] sm:text-[22px] font-bold tracking-tight text-[#fff4e3] leading-tight truncate">
             Paste an article, write your own learning.
           </h1>
         </div>
 
         {mindsets.length > 0 && (
           <div className="flex items-center gap-1.5 shrink-0 overflow-x-auto">
-            <span className="font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.06em] text-[#8c8479] mr-0.5 shrink-0">
+            <span className="font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.06em] text-[#a99681] mr-0.5 shrink-0">
               LENS:
             </span>
             {mindsets.slice(0, 4).map((m) => (
@@ -481,12 +255,12 @@ export function StudioWorkspaceView({
                 type="button"
                 onClick={() => {
                   onSelectLens(m.name);
-                  if (questions.length > 0) handleAnalyze(m.name);
+                  if (structuredMarkdown) handleAnalyze(m.name);
                 }}
                 className={`px-3 py-1.5 rounded-lg text-[12px] font-medium border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activeLens === m.name
-                    ? "bg-[#181715] text-[#fdfbf7] border-[#181715]"
-                    : "bg-white/90 text-[#5c564e] border-[#e5ddd0] hover:border-[#c9b99f]"
+                    ? "bg-[#f3ae4b] text-[#18130e] border-[#f3ae4b]"
+                    : "bg-[#2a211a] text-[#d5c3ad] border-[#423428] hover:border-[#f3ae4b]/50 hover:text-[#fff4e3]"
                 }`}
               >
                 {formatLensPill(m.name)}
@@ -497,62 +271,266 @@ export function StudioWorkspaceView({
       </header>
 
       {error && (
-        <div className="shrink-0 rounded-xl bg-[#fef3f2] border border-[#fecdca] px-4 py-2 text-[12px] text-[#b42318]">
+        <div className="shrink-0 rounded-xl bg-[#361d1c] border border-[#5e312e] px-4 py-2 text-[12px] text-[#f8a59e]">
           {error}
         </div>
       )}
 
-      {/* 2. Full-Height 50/50 Split Workspace: Left (Live Curiosity Graph) | Right (Socratic Canvas with article paste) */}
+      {/* 2. 50/50 Split Workspace */}
       <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Left Column: Full-Height Live Curiosity Graph */}
-        <div className="min-h-[320px] lg:min-h-0 rounded-2xl overflow-hidden border border-[#3a2a1c] shadow-[0_14px_38px_rgba(24,18,12,0.22)] relative">
-          <div className="absolute top-2.5 left-3 z-20 pointer-events-none flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#f3ae4b] animate-pulse" />
-            <span className="font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.08em] text-[#f4dec0]/90">
-              LIVE CURIOSITY GRAPH
-            </span>
+        {/* LEFT COLUMN: Live Curiosity Graph (Top) + Compact First-Principles Questions (Bottom) */}
+        <div className="flex flex-col gap-3 min-h-[420px] lg:min-h-0">
+          {/* Top: Live Curiosity Graph */}
+          <div className="flex-1 min-h-[240px] rounded-2xl overflow-hidden border border-[#3f3226] shadow-[0_14px_38px_rgba(0,0,0,0.3)] relative">
+            <div className="absolute top-2.5 left-3 z-20 pointer-events-none flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#f3ae4b] animate-pulse" />
+              <span className="font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.08em] text-[#f4dec0]/90">
+                LIVE CURIOSITY GRAPH
+              </span>
+            </div>
+            <CuriosityGraphCanvas
+              graph={graph}
+              highlightedConcepts={concepts}
+              selectedNodeId={selectedGraphNode?.id ?? null}
+              onSelectNode={setSelectedGraphNode}
+              compact
+              onExpand={() => setGraphExpanded(true)}
+            />
           </div>
-          <CuriosityGraphCanvas
-            graph={graph}
-            highlightedConcepts={concepts}
-            selectedNodeId={selectedGraphNode?.id ?? null}
-            onSelectNode={setSelectedGraphNode}
-            compact
-            onExpand={() => setGraphExpanded(true)}
-          />
+
+          {/* Bottom: Compact First-Principles Questions Strip right under the graph */}
+          <div className="shrink-0 h-[176px] rounded-2xl bg-[#282019] border border-[#3f3226] flex flex-col overflow-hidden">
+            <div className="shrink-0 px-4 py-2 border-b border-[#3a2e23] bg-[#231b15] flex items-center justify-between">
+              <span className="font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.08em] text-[#f3ae4b]">
+                FIRST-PRINCIPLES QUESTIONS
+              </span>
+              {questions.length > 0 && (
+                <span className="font-[family-name:var(--font-mono)] text-[10px] text-[#a99681]">
+                  {savedLearningList.length}/{questions.length} answered
+                </span>
+              )}
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-3.5 py-2.5 space-y-2">
+              {questions.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-center px-4">
+                  <p className="text-[12px] text-[#9c8a77]">
+                    First-principles questions will appear here once you submit
+                    your article text.
+                  </p>
+                </div>
+              ) : (
+                questions.map((q, idx) => {
+                  const isAnswered = Boolean(savedLearnings[q.id]);
+                  const isActive = activeQuestion?.id === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setActiveQuestionId(q.id)}
+                      className={`w-full text-left rounded-xl border px-3 py-2 transition-colors cursor-pointer ${
+                        isActive
+                          ? "bg-[#33281e] border-[#f3ae4b]/70"
+                          : "bg-[#221b15] border-[#3a2e23] hover:border-[#524132]"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-[family-name:var(--font-mono)] text-[9px] uppercase text-[#a99681]">
+                            {q.kind === "followup" ? "FOLLOW-UP" : `Q${idx + 1}`}
+                          </span>
+                          <span className="px-1.5 py-0.2 rounded bg-[#f3ae4b]/15 text-[#fde0ac] font-[family-name:var(--font-mono)] text-[9px]">
+                            {q.concept}
+                          </span>
+                        </div>
+                        {isAnswered && (
+                          <span className="font-[family-name:var(--font-mono)] text-[9.5px] text-[#86efac]">
+                            ✓ Saved
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[12.5px] text-[#fff4e3] leading-snug line-clamp-2">
+                        {q.text}
+                      </p>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
         </div>
 
-        {/* Right Column: Full-Height Socratic Inquiry Canvas */}
-        <div className="min-h-[420px] lg:min-h-0">{renderSocraticCanvas(false)}</div>
+        {/* RIGHT COLUMN: Paste Article -> AI Structured Markdown + Compact Learning Box (only after LLM output) */}
+        <div className="min-h-[420px] lg:min-h-0 flex flex-col gap-3">
+          {!structuredMarkdown ? (
+            /* Before Submit: Pure Paste Article Text Space (no Socratic header, no Mastery bar, no Learning box) */
+            <div className="flex-1 rounded-2xl bg-[#282019] border border-[#3f3226] shadow-[0_12px_36px_rgba(0,0,0,0.28)] p-5 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.08em] text-[#a99681]">
+                  SOURCE ARTICLE
+                </span>
+                <span className="font-[family-name:var(--font-mono)] text-[10px] text-[#9a8874]">
+                  {articleText.length} chars
+                </span>
+              </div>
+
+              <textarea
+                value={articleText}
+                onChange={(e) => setArticleText(e.target.value)}
+                placeholder="Paste article text or notes here..."
+                className="flex-1 w-full rounded-xl border border-[#443629] bg-[#1f1812] px-4 py-3 text-[13.5px] leading-relaxed text-[#f5eadc] placeholder:text-[#8f7d6a] focus:outline-none focus:border-[#f3ae4b] resize-none"
+              />
+
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11.5px] text-[#a99681] truncate">
+                  Tuned to {formatLensPill(activeLens || "active lens")} · AI
+                  will structure this &amp; light up the graph
+                </p>
+                <button
+                  type="button"
+                  disabled={analyzing || !articleText.trim()}
+                  onClick={() => handleAnalyze()}
+                  className="shrink-0 px-4 py-2 rounded-lg bg-[#f3ae4b] hover:bg-[#e89d35] text-[#18130e] text-[12.5px] font-semibold transition-colors cursor-pointer disabled:opacity-45"
+                >
+                  {analyzing ? "Structuring..." : "Ask Questions"}
+                </button>
+              </div>
+            </div>
+          ) : (
+            /* After Submit: AI-Structured Markdown Output (Top) + Compact Write Your Learning Box (Bottom) */
+            <>
+              <div className="flex-1 min-h-0 rounded-2xl bg-[#282019] border border-[#3f3226] shadow-[0_12px_36px_rgba(0,0,0,0.28)] flex flex-col overflow-hidden">
+                {/* Top Strip: Structured Notes header + Concepts + New Article */}
+                <div className="shrink-0 px-5 py-3 border-b border-[#3a2e23] bg-[#231b15] flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.08em] text-[#f3ae4b]">
+                      ✦ STRUCTURED NOTES
+                    </span>
+                    {concepts.map((c) => (
+                      <span
+                        key={c}
+                        className="px-2 py-0.5 rounded-full bg-[#f3ae4b]/15 border border-[#f3ae4b]/35 text-[10.5px] text-[#fde0ac]"
+                      >
+                        {c}
+                      </span>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleNewArticle}
+                    className="px-2.5 py-1 rounded-lg border border-[#45372a] bg-[#2d241c] hover:bg-[#3a2e24] text-[11px] font-medium text-[#e5d4be] cursor-pointer"
+                  >
+                    New Article
+                  </button>
+                </div>
+
+                {/* Scrollable Markdown Content + Saved Learnings */}
+                <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                  <StructuredMarkdownView markdown={structuredMarkdown} />
+
+                  {savedLearningList.length > 0 && (
+                    <div className="pt-3 border-t border-[#3a2e23] space-y-2">
+                      <p className="font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.08em] text-[#86efac]">
+                        YOUR SAVED LEARNINGS ({savedLearningList.length})
+                      </p>
+                      {savedLearningList.map((sl) => (
+                        <div
+                          key={sl.id}
+                          className="p-3 rounded-xl bg-[#1b2e23] border border-[#2f573f] space-y-1"
+                        >
+                          <div className="flex items-center justify-between text-[10px] font-[family-name:var(--font-mono)] text-[#86efac]">
+                            <span>{sl.concept}</span>
+                            <span>
+                              DEPTH {Math.round(sl.depth_score * 100)}% → L
+                              {sl.new_level}
+                            </span>
+                          </div>
+                          <p className="text-[12.5px] text-[#effbf3] leading-relaxed">
+                            &ldquo;{sl.text}&rdquo;
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Compact Bottom Box: Write Your Learning (ONLY shown after LLM structured output arrives) */}
+              <div className="shrink-0 rounded-2xl bg-[#282019] border border-[#3f3226] p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-[family-name:var(--font-mono)] text-[9.5px] uppercase tracking-[0.08em] text-[#f3ae4b]">
+                    WRITE YOUR LEARNING
+                  </span>
+                  {activeQuestion && (
+                    <span className="text-[#a99681] truncate max-w-[65%]">
+                      For:{" "}
+                      <strong className="text-[#fde0ac]">
+                        {activeQuestion.concept}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleSaveLearning();
+                  }}
+                  className="flex items-end gap-2"
+                >
+                  <textarea
+                    rows={2}
+                    value={learningInput}
+                    onChange={(e) => setLearningInput(e.target.value)}
+                    disabled={savingId !== null || !activeQuestion}
+                    placeholder="Write your own learning or takeaway here..."
+                    className="flex-1 rounded-xl border border-[#443629] bg-[#1f1812] px-3.5 py-2 text-[12.5px] text-[#fff4e3] placeholder:text-[#8f7d6a] focus:outline-none focus:border-[#f3ae4b] resize-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={
+                      savingId !== null ||
+                      !activeQuestion ||
+                      !learningInput.trim()
+                    }
+                    className="shrink-0 px-4 py-2.5 rounded-xl bg-[#f3ae4b] hover:bg-[#e89d35] text-[#18130e] text-[12px] font-semibold transition-colors cursor-pointer disabled:opacity-45"
+                  >
+                    {savingId ? "Saving..." : "Save"}
+                  </button>
+                </form>
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
-      {/* Expanded Full-Screen Graph + Docked Socratic Inquiry Overlay (matching Screenshots 2 & 3) */}
+      {/* Expanded Full-Screen Graph Modal */}
       {graphExpanded && (
-        <div className="fixed inset-0 z-50 bg-[#0f0a07]/85 backdrop-blur-sm p-4 sm:p-6 flex items-center justify-center">
-          <div className="w-full h-full max-w-[1440px] rounded-2xl overflow-hidden border border-[#4a3624] shadow-[0_28px_80px_rgba(0,0,0,0.6)] relative grid grid-cols-1 lg:grid-cols-[1fr_400px] bg-[#140e0a]">
-            {/* Left Full-Bleed Glowing Graph */}
-            <div className="relative h-full min-h-[360px]">
-              <div className="absolute top-4 left-5 z-20 pointer-events-none">
-                <h2 className="font-[family-name:var(--font-display)] text-[20px] font-bold tracking-tight text-[#fff4e2]">
-                  Curiosity Graph
-                </h2>
-                <p className="text-[11px] font-[family-name:var(--font-mono)] text-[#cbb596]">
-                  Live constellation · {graph.node_count} nodes ·{" "}
-                  {graph.edge_count} edges
-                </p>
-              </div>
-              <CuriosityGraphCanvas
-                graph={graph}
-                highlightedConcepts={concepts}
-                selectedNodeId={selectedGraphNode?.id ?? null}
-                onSelectNode={setSelectedGraphNode}
-              />
+        <div className="fixed inset-0 z-50 bg-[#120d09]/85 backdrop-blur-sm p-4 sm:p-6 flex items-center justify-center">
+          <div className="w-full h-full max-w-[1440px] rounded-2xl overflow-hidden border border-[#4a3a2c] shadow-[0_28px_80px_rgba(0,0,0,0.65)] relative bg-[#1f1711]">
+            <div className="absolute top-4 left-5 z-20 pointer-events-none">
+              <h2 className="font-[family-name:var(--font-display)] text-[20px] font-bold tracking-tight text-[#fff4e2]">
+                Curiosity Graph
+              </h2>
+              <p className="text-[11px] font-[family-name:var(--font-mono)] text-[#cbb596]">
+                Live constellation · {graph.node_count} nodes ·{" "}
+                {graph.edge_count} edges
+              </p>
             </div>
-
-            {/* Right Docked Socratic Inquiry Panel */}
-            <div className="h-full p-3 bg-[#140e0a]/90 border-l border-[#3a2a1c]">
-              {renderSocraticCanvas(true)}
-            </div>
+            <button
+              type="button"
+              onClick={() => setGraphExpanded(false)}
+              title="Close expanded graph"
+              className="absolute top-4 right-4 z-30 px-3 py-1.5 rounded-lg bg-[#282019]/90 hover:bg-[#382d23] border border-[#4a3a2c] text-[#fde0ac] text-[12px] font-medium cursor-pointer"
+            >
+              Close ×
+            </button>
+            <CuriosityGraphCanvas
+              graph={graph}
+              highlightedConcepts={concepts}
+              selectedNodeId={selectedGraphNode?.id ?? null}
+              onSelectNode={setSelectedGraphNode}
+            />
           </div>
         </div>
       )}

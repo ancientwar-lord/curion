@@ -47,25 +47,6 @@ export function StudioSidebar({
     icon: React.ReactNode;
   }[] = [
     {
-      id: "advisor",
-      label: "Decisions & Gaps",
-      shortTitle: "Decisions & Gaps (Advisor)",
-      icon: (
-        <svg
-          className="w-4 h-4 shrink-0"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <circle cx="12" cy="12" r="9" />
-          <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
-        </svg>
-      ),
-    },
-    {
       id: "studio",
       label: "Curiosity Studio",
       shortTitle: "Curiosity Studio",
@@ -112,14 +93,14 @@ export function StudioSidebar({
   return (
     <>
       <aside
-        className={`w-full shrink-0 bg-[#fdfbf7] border-b md:border-b-0 md:border-r border-[#e9e2d7] flex flex-col justify-between transition-[width] duration-200 ${
+        className={`w-full shrink-0 bg-[#241c16] border-b md:border-b-0 md:border-r border-[#3b2f24] flex flex-col justify-between transition-[width] duration-200 ${
           collapsed ? "md:w-[68px]" : "md:w-[228px]"
         }`}
       >
         <div>
           {/* Typographic Brand Header + Collapse Toggle */}
           <div
-            className={`px-4 py-4 border-b border-[#e9e2d7] flex items-center ${
+            className={`px-4 py-4 border-b border-[#382c22] flex items-center ${
               collapsed ? "md:justify-center" : "justify-between"
             }`}
           >
@@ -130,10 +111,10 @@ export function StudioSidebar({
                 className="text-left cursor-pointer group"
                 title="Back to landing page"
               >
-                <span className="block font-[family-name:var(--font-display)] text-[24px] font-bold leading-none tracking-[-0.045em] text-[#181715] group-hover:text-[#b86b11] transition-colors">
+                <span className="block font-[family-name:var(--font-display)] text-[24px] font-bold leading-none tracking-[-0.045em] text-[#fff4e3] group-hover:text-[#f3ae4b] transition-colors">
                   Curion
                 </span>
-                <span className="block mt-1 text-[10px] font-medium text-[#7a736a]">
+                <span className="block mt-1 text-[10px] font-medium text-[#a99681]">
                   Stay curious forever
                 </span>
               </button>
@@ -142,7 +123,7 @@ export function StudioSidebar({
                 type="button"
                 onClick={onGoHome}
                 title="Curion — Home"
-                className="hidden md:flex w-9 h-9 rounded-xl bg-[#f3ae4b] hover:bg-[#e89d35] text-[#181715] shadow-[0_4px_14px_rgba(243,174,75,0.45)] font-[family-name:var(--font-display)] text-[17px] font-bold items-center justify-center cursor-pointer transition-colors"
+                className="hidden md:flex w-9 h-9 rounded-xl bg-[#f3ae4b] hover:bg-[#e89d35] text-[#18130e] shadow-[0_4px_14px_rgba(243,174,75,0.45)] font-[family-name:var(--font-display)] text-[17px] font-bold items-center justify-center cursor-pointer transition-colors"
               >
                 C
               </button>
@@ -152,7 +133,7 @@ export function StudioSidebar({
               type="button"
               onClick={() => setCollapsed((prev) => !prev)}
               title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              className={`hidden md:flex items-center justify-center w-7 h-7 rounded-lg border border-[#e9e2d7] bg-white hover:bg-[#faf4ea] text-[#6e675e] hover:text-[#181715] transition-colors cursor-pointer ${
+              className={`hidden md:flex items-center justify-center w-7 h-7 rounded-lg border border-[#45372a] bg-[#2e241c] hover:bg-[#3a2e24] text-[#cbb9a3] hover:text-[#fff4e3] transition-colors cursor-pointer ${
                 collapsed ? "mt-0 ml-0 absolute left-[54px] top-4 z-30 shadow-sm" : ""
               }`}
             >
@@ -188,8 +169,8 @@ export function StudioSidebar({
                       : "px-3.5 py-2.5 text-left"
                   } ${
                     isActive
-                      ? "bg-[#f9dfb5] text-[#181715] border border-[#f2cc92]"
-                      : "text-[#5c564e] hover:text-[#181715] hover:bg-[#faf4ea] border border-transparent"
+                      ? "bg-[#f3ae4b]/20 text-[#fde0ac] border border-[#f3ae4b]/45"
+                      : "text-[#bfa98f] hover:text-[#fff4e3] hover:bg-[#2f251d] border border-transparent"
                   }`}
                 >
                   {item.icon}
@@ -204,7 +185,7 @@ export function StudioSidebar({
 
         {/* Bottom Onboarding & Reset Controls */}
         <div
-          className={`hidden md:flex flex-col border-t border-[#e9e2d7] ${
+          className={`hidden md:flex flex-col border-t border-[#382c22] ${
             collapsed ? "p-2.5 items-center gap-2" : "p-3.5 gap-2"
           }`}
         >
@@ -212,7 +193,7 @@ export function StudioSidebar({
             type="button"
             onClick={onOpenOnboarding}
             title="Update Goal & Mindsets"
-            className={`rounded-xl bg-white hover:bg-[#faf4ea] border border-[#ebe4d9] text-[12px] font-medium text-[#5c564e] hover:text-[#181715] transition-colors cursor-pointer flex items-center ${
+            className={`rounded-xl bg-[#2d241c] hover:bg-[#382d23] border border-[#443629] text-[12px] font-medium text-[#d8c6b0] hover:text-[#fff4e3] transition-colors cursor-pointer flex items-center ${
               collapsed
                 ? "w-10 h-10 justify-center"
                 : "w-full justify-between px-3 py-2 text-left"
@@ -246,7 +227,7 @@ export function StudioSidebar({
               setConfirmOpen(true);
             }}
             title="Reset My Data"
-            className={`rounded-xl bg-[#fef3f2] hover:bg-[#fee4e2] border border-[#fecdca] text-[12px] font-medium text-[#b42318] transition-colors cursor-pointer flex items-center justify-center ${
+            className={`rounded-xl bg-[#361d1c] hover:bg-[#472422] border border-[#5e312e] text-[12px] font-medium text-[#f8a59e] transition-colors cursor-pointer flex items-center justify-center ${
               collapsed ? "w-10 h-10" : "w-full px-3 py-2"
             }`}
           >
@@ -274,25 +255,25 @@ export function StudioSidebar({
 
       {/* Confirmation Popup Modal */}
       {confirmOpen && (
-        <div className="fixed inset-0 z-50 bg-[#181715]/35 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl bg-[#fdfbf7] border border-[#e9e2d7] shadow-[0_24px_60px_rgba(24,23,21,0.2)] p-6">
-            <p className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.08em] text-[#b42318]">
+        <div className="fixed inset-0 z-50 bg-[#0d0a07]/65 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#261e17] border border-[#443629] shadow-[0_24px_60px_rgba(0,0,0,0.5)] p-6">
+            <p className="font-[family-name:var(--font-mono)] text-[10px] uppercase tracking-[0.08em] text-[#f8a59e]">
               CONFIRM RESET
             </p>
-            <h2 className="mt-1.5 font-[family-name:var(--font-display)] text-[22px] font-bold tracking-tight text-[#181715]">
+            <h2 className="mt-1.5 font-[family-name:var(--font-display)] text-[22px] font-bold tracking-tight text-[#fff4e3]">
               Reset your Curiosity Graph?
             </h2>
-            <p className="mt-2.5 text-[13.5px] leading-relaxed text-[#45403a]">
+            <p className="mt-2.5 text-[13.5px] leading-relaxed text-[#cbb9a3]">
               It will clear every data about you — including your goal,
               learnings, articles, follow-up questions, and custom mindsets.
             </p>
-            <p className="mt-2 text-[12px] text-[#7a736a]">
+            <p className="mt-2 text-[12px] text-[#9e8c78]">
               Your preset mindset library (JSON seeds) will stay completely
               safe.
             </p>
 
             {resetError && (
-              <p className="mt-3 text-[12.5px] text-[#b42318]">{resetError}</p>
+              <p className="mt-3 text-[12.5px] text-[#f8a59e]">{resetError}</p>
             )}
 
             <div className="mt-6 flex items-center justify-end gap-2.5">
@@ -300,7 +281,7 @@ export function StudioSidebar({
                 type="button"
                 disabled={resetting}
                 onClick={() => setConfirmOpen(false)}
-                className="px-4 py-2 rounded-xl border border-[#e3dacd] bg-white hover:bg-[#faf4ea] text-[12.5px] font-medium text-[#5c564e] cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-[#443629] bg-[#30261e] hover:bg-[#3b2f25] text-[12.5px] font-medium text-[#e5d4be] cursor-pointer"
               >
                 Cancel
               </button>
